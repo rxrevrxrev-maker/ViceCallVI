@@ -17,7 +17,7 @@ DWORD WINAPI init_worker(LPVOID /*param*/) {
                        reinterpret_cast<LPCWSTR>(&init_worker), &pinned);
 
     vicecall::hooks::init_paths(g_self_module);
-    vicecall::hooks::log_line("ViceCallVI v1.0.0 loaded - waiting for GTA VI 1.0.2.1 image...");
+    vicecall::hooks::log_line("ViceCallVI v1.0.4 loaded - waiting for GTA VI 1.0.2.1 image...");
 
     vicecall::ModConfig cfg{};
     if (vicecall::load_config_file(vicecall::hooks::config_path(), cfg)) {

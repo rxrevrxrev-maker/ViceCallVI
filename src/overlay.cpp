@@ -276,7 +276,7 @@ void draw_clubs_tab(bool ru, const ModConfig& cfg, uint32_t active_cnt) {
     ImGui::PopStyleColor(2);
 
     ImGui::Spacing();
-    ImGui::TextColored(rgba(0x9E90B8FFu), ru ? "Активно: %u / %d  •  Прямо перед тобой" : "Active: %u / %d  •  Spawns near you",
+    ImGui::TextColored(rgba(0x9E90B8FFu), ru ? "Активно: %u / %d  •  Перед тобой" : "Active: %u / %d  •  Spawns near you",
                        active_cnt, cfg.max_dancers);
 
     // Venue filter chips (wrapped horizontal scroll).
@@ -452,7 +452,7 @@ void draw_settings_tab(bool ru, ModConfig& cfg) {
 
     ImGui::Separator();
     dirty |= ImGui::SliderInt(ru ? "Макс. танцовщиц" : "Max dancers", &cfg.max_dancers, 1, kMaxDancersLimit);
-    dirty |= ImGui::Checkbox(ru ? "Появляться передо мной (пляж/природа)" : "Spawn in front of me (beach/outdoors)", &cfg.spawn_in_front);
+    dirty |= ImGui::Checkbox(ru ? "Появляться передо мной" : "Spawn in front of me", &cfg.spawn_in_front);
     dirty |= ImGui::SliderFloat(ru ? "Дистанция появления (м)" : "Spawn distance (m)", &cfg.spawn_distance, 2.0f, 25.0f, "%.1f");
     dirty |= ImGui::SliderFloat(ru ? "Дистанция танца (м)" : "Dance distance (m)", &cfg.dance_stop_dist, 1.2f, 5.0f, "%.1f");
     dirty |= ImGui::SliderFloat(ru ? "Скорость подхода" : "Approach speed", &cfg.approach_speed, 0.8f, 2.5f, "%.1f");
@@ -708,6 +708,7 @@ void run_loop() {
             if (cfg.quick_call_vk > 0) {
                 const bool q_down = (GetAsyncKeyState(cfg.quick_call_vk) & 0x8000) != 0;
                 if (q_down && !prev_quick_down) {
+                    hooks::log_line("Hotkey %s pressed -> queued CallRandom", vk_to_label(cfg.quick_call_vk));
                     enqueue_command({CommandKind::CallRandom, 0, 0, 0});
                 }
                 prev_quick_down = q_down;

@@ -6,7 +6,7 @@ namespace {
 
 // Real GTA VI venues & beach spots from map_pins.tsv.
 constexpr VenueEntry kVenues[] = {
-    {VenueId::ViceBeach,       "Vice Beach",        "Пляж и лето",       "Ocean Beach",   "Оушен-Бич",      1350.0f,  1100.0f,  3.5f, 0x00F5D4FF},
+    {VenueId::ViceBeach,       "Resort / VIP",      "Курорт / VIP",      "Ocean Beach",   "Оушен-Бич",      1350.0f,  1100.0f,  3.5f, 0x00F5D4FF},
     {VenueId::DelightsCabaret, "Delights Cabaret",  "Delights Cabaret",  "Port Gellhorn", "Порт-Геллхорн", -6361.5f,  3588.9f,  8.0f, 0xFF3E9DFF},
     {VenueId::JackOfHearts,    "Jack of Hearts",    "Jack of Hearts",    "Vice City",     "Вайс-Сити",      -676.8f,  1231.5f,  2.9f, 0xFF6B4AFF},
     {VenueId::Nine1Nine,       "NINE1NINE",         "NINE1NINE",         "Vice City",     "Вайс-Сити",      -671.1f,   472.6f,  4.5f, 0x00E5FFFF},

@@ -32,7 +32,6 @@ struct Gta6NativeCallCtx {
 };
 
 using NativeHandlerFn = void(__fastcall*)(Gta6NativeCallCtx* ctx);
-using ScriptRunnerFn  = uint64_t(__fastcall*)(void* self, void* p1, uint64_t p2, void* p3);
 using GuidToEntityFn  = void*(__fastcall*)(const EntityGuid* guid);
 using EntityToGuidFn  = void(__fastcall*)(void* entity, EntityGuid* out_guid, int32_t mode);
 
@@ -83,8 +82,7 @@ uintptr_t      g_img_base          = 0;
 size_t         g_img_size          = 0;
 uintptr_t      g_player_vtable     = 0;
 
-mem::InlineHook14 g_hook_runner;
-ScriptRunnerFn    g_orig_runner = nullptr;
+mem::EpilogueHook15 g_hook_runner;
 
 std::atomic<bool>      g_initialized{false};
 std::atomic<bool>      g_shutting_down{false};
@@ -97,6 +95,11 @@ std::string g_log_path;
 
 CallManager g_manager;
 std::unordered_set<uint64_t> g_dumped_raw_handles;
+std::unordered_set<uint64_t> g_logged_model_checks;
+std::unordered_set<uint64_t> g_logged_model_loaded;
+std::unordered_set<uint64_t> g_logged_failures;
+bool g_logged_first_tick = false;
+bool g_logged_first_player = false;
 uint32_t g_rng_state = 0x5643414Cu;
 
 std::string dirname_of(const std::string& path) {
@@ -562,6 +565,10 @@ void run_script_tick() noexcept {
     if (!tel.script_tick_seen.load(std::memory_order_relaxed)) {
         tel.script_tick_seen.store(true, std::memory_order_relaxed);
     }
+    if (!g_logged_first_tick) {
+        g_logged_first_tick = true;
+        log_line("First script runner epilogue tick seen!");
+    }
 
     const ULONGLONG now = GetTickCount64();
     PendingCommand cmd{};
@@ -596,6 +603,15 @@ void run_script_tick() noexcept {
         tel.player_y.store(pctx.pos.y, std::memory_order_relaxed);
         tel.player_z.store(pctx.pos.z, std::memory_order_relaxed);
 
+        if (!g_logged_first_player) {
+            g_logged_first_player = true;
+            log_line("Player ready: guid=(%016llX,%016llX) pos=(%.1f, %.1f, %.1f) h=%.1f cam_yaw=%.1f",
+                     static_cast<unsigned long long>(player_ped.lo),
+                     static_cast<unsigned long long>(player_ped.hi),
+                     pctx.pos.x, pctx.pos.y, pctx.pos.z,
+                     pctx.heading_deg, pctx.cam_yaw_deg);
+        }
+
         // Cache player CPed vtable once so CREATE_PED pointer probe can match safely.
         if (g_player_vtable == 0 && g_fn_guid_to_entity != nullptr) {
             void* p_ent = seh_guid_to_entity(player_ped);
@@ -618,6 +634,9 @@ void run_script_tick() noexcept {
         switch (cmd.kind) {
             case CommandKind::CallContact: {
                 if (!p_valid) {
+                    log_line("CallContact ignored: player not valid (guid=%016llX,%016llX)",
+                             static_cast<unsigned long long>(player_ped.lo),
+                             static_cast<unsigned long long>(player_ped.hi));
                     post_toast(ru ? "Игрок не в мире" : "Player not ready");
                     break;
                 }
@@ -634,6 +653,9 @@ void run_script_tick() noexcept {
             }
             case CommandKind::CallRandom: {
                 if (!p_valid) {
+                    log_line("CallRandom ignored: player not valid (guid=%016llX,%016llX)",
+                             static_cast<unsigned long long>(player_ped.lo),
+                             static_cast<unsigned long long>(player_ped.hi));
                     post_toast(ru ? "Игрок не в мире" : "Player not ready");
                     break;
                 }
@@ -687,9 +709,19 @@ void run_script_tick() noexcept {
         DancerTickInput& in = inputs[i];
         if (d.stage == CallStage::LoadingModel) {
             in.model_checked = true;
-            in.model_valid = n_is_model_valid(d.active_model) && n_is_model_a_ped(d.active_model);
+            const bool is_valid = n_is_model_valid(d.active_model);
+            const bool is_ped = is_valid ? n_is_model_a_ped(d.active_model) : false;
+            in.model_valid = is_valid && is_ped;
+            const uint64_t key = (static_cast<uint64_t>(d.call_id) << 32) | static_cast<uint64_t>(d.active_model);
+            if (!in.model_valid && g_logged_model_checks.size() < 64 && g_logged_model_checks.insert(key).second) {
+                log_line("[call %u] Model 0x%08X rejected: is_valid=%d is_ped=%d",
+                         d.call_id, d.active_model, is_valid ? 1 : 0, is_ped ? 1 : 0);
+            }
             if (in.model_valid && d.model_requested) {
                 in.model_loaded = n_has_model_loaded(d.active_model);
+                if (in.model_loaded && g_logged_model_loaded.size() < 64 && g_logged_model_loaded.insert(key).second) {
+                    log_line("[call %u] Model 0x%08X loaded!", d.call_id, d.active_model);
+                }
             }
         } else if (d.ped.valid() &&
                    (d.stage == CallStage::Approaching || d.stage == CallStage::Turning || d.stage == CallStage::Dancing)) {
@@ -730,7 +762,15 @@ void run_script_tick() noexcept {
     std::vector<DancerSnapshot> snaps;
     snaps.reserve(g_manager.dancers().size());
     for (const auto& d : g_manager.dancers()) {
-        if (d.stage == CallStage::Failed) ++cur_failed;
+        if (d.stage == CallStage::Failed) {
+            ++cur_failed;
+            const uint64_t fkey = (static_cast<uint64_t>(d.call_id) << 8) | static_cast<uint64_t>(d.fail_reason);
+            if (g_logged_failures.size() < 64 && g_logged_failures.insert(fkey).second) {
+                log_line("[call %u] FAILED reason=%u model=0x%08X raw=0x%016llX fb=%d",
+                         d.call_id, static_cast<unsigned>(d.fail_reason), d.active_model,
+                         static_cast<unsigned long long>(d.raw_handle), d.used_fallback ? 1 : 0);
+            }
+        }
         DancerSnapshot s{};
         s.call_id = d.call_id;
         s.contact_index = d.contact_index;
@@ -752,22 +792,17 @@ void run_script_tick() noexcept {
     tel.ticks_processed.fetch_add(1, std::memory_order_relaxed);
 }
 
-uint64_t __fastcall hook_script_runner(void* self, void* p1, uint64_t p2, void* p3) {
-    uint64_t ret = 0;
-    if (g_orig_runner) {
-        ret = g_orig_runner(self, p1, p2, p3);
-    }
-    if (g_shutting_down.load(std::memory_order_acquire)) return ret;
+void __fastcall on_script_runner_exit() {
+    if (g_shutting_down.load(std::memory_order_acquire)) return;
 
     static thread_local bool s_in_hook = false;
-    if (s_in_hook) return ret;
-    if (g_tick_busy.test_and_set(std::memory_order_acquire)) return ret;
+    if (s_in_hook) return;
+    if (g_tick_busy.test_and_set(std::memory_order_acquire)) return;
 
     s_in_hook = true;
     run_script_tick();
     s_in_hook = false;
     g_tick_busy.clear(std::memory_order_release);
-    return ret;
 }
 
 } // namespace
@@ -967,20 +1002,32 @@ bool try_initialize() {
              reinterpret_cast<void*>(g_fn_entity_to_guid),
              reinterpret_cast<void*>(g_fn_guid_to_entity));
 
-    static constexpr uint8_t kExpected14[14] = {
-        0x41, 0x57, 0x41, 0x56, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x30
+    int ep_hits = 0;
+    const uintptr_t epilogue_va = mem::scan_pattern(
+        runner_va + 0x160, 0xC0,
+        "48 83 C4 30 5B 5D 5F 5E 41 5C 41 5E 41 5F C3",
+        true, &ep_hits);
+    if (!epilogue_va) {
+        set_status_message("Script runner epilogue mismatch.");
+        log_line("  [FAIL] script runner epilogue (hits=%d)", ep_hits);
+        return false;
+    }
+    log_line("  [OK] script runner epilogue -> RVA 0x%07llX (hits=%d)",
+             static_cast<unsigned long long>(epilogue_va - img.base), ep_hits);
+
+    static constexpr uint8_t kExpected15[15] = {
+        0x48, 0x83, 0xC4, 0x30, 0x5B, 0x5D, 0x5F, 0x5E, 0x41, 0x5C, 0x41, 0x5E, 0x41, 0x5F, 0xC3
     };
-    if (!g_hook_runner.install(runner_va, reinterpret_cast<void*>(&hook_script_runner), kExpected14)) {
-        set_status_message("Failed to install script runner hook.");
-        log_line("InlineHook14 install failed at 0x%llX", static_cast<unsigned long long>(runner_va));
+    if (!g_hook_runner.install(epilogue_va, reinterpret_cast<void*>(&on_script_runner_exit), kExpected15)) {
+        set_status_message("Failed to install script runner epilogue hook.");
+        log_line("EpilogueHook15 install failed at 0x%llX", static_cast<unsigned long long>(epilogue_va));
         return false;
     }
 
-    g_orig_runner = reinterpret_cast<ScriptRunnerFn>(g_hook_runner.trampoline());
     g_initialized.store(true, std::memory_order_release);
     telemetry().hooks_ready.store(true, std::memory_order_relaxed);
     set_status_message("Active - GTA VI 1.0.2.1 hooked");
-    log_line("ViceCallVI initialized successfully! (%u/%zu natives, %u stubs scanned)",
+    log_line("ViceCallVI v1.0.4 initialized successfully! (%u/%zu natives, %u stubs scanned)",
              found, target_count, total_stubs);
     return true;
 }

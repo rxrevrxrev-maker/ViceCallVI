@@ -342,59 +342,80 @@ uintptr_t follow_rel32(uintptr_t insn_addr) noexcept {
     return is_canonical_ptr(static_cast<uintptr_t>(target)) ? static_cast<uintptr_t>(target) : 0;
 }
 
-InlineHook14::~InlineHook14() {
+EpilogueHook15::~EpilogueHook15() {
     uninstall();
 }
 
-bool InlineHook14::install(uintptr_t target, void* detour, const uint8_t expected14[14]) noexcept {
-    if (installed_ || !target || !detour || !expected14) return false;
+bool EpilogueHook15::install(uintptr_t target, void* callback, const uint8_t expected15[15]) noexcept {
+    if (installed_ || !target || !callback || !expected15) return false;
 
-    uint8_t cur[14]{};
-    if (!safe_read(target, cur, 14)) return false;
-    if (std::memcmp(cur, expected14, 14) != 0) return false;
+    uint8_t cur[15]{};
+    if (!safe_read(target, cur, 15)) return false;
+    if (std::memcmp(cur, expected15, 15) != 0) return false;
 
     void* mem = VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     if (!mem) return false;
 
-    // Trampoline: original 14 bytes + mov rax, target+14; jmp rax (26 bytes total).
+    // Executable trampoline preserving RAX and strict Win64 16-byte alignment:
+    //   [0..13]  original 14 bytes (add rsp, 0x30; pop rbx; pop rbp; pop rdi; pop rsi; pop r12; pop r14; pop r15)
+    //            (rsp now points to return address, so rsp % 16 == 8)
+    //   [14]     push rax                 (rsp % 16 == 0)
+    //   [15..18] sub rsp, 0x20            (Win64 shadow space, rsp % 16 == 0)
+    //   [19..28] mov rax, imm64_callback
+    //   [29..30] call rax                 (callee sees rsp % 16 == 8)
+    //   [31..34] add rsp, 0x20
+    //   [35]     pop rax
+    //   [36]     ret
     uint8_t* code = static_cast<uint8_t*>(mem);
-    std::memcpy(code, expected14, 14);
-    code[14] = 0x48;
-    code[15] = 0xB8;
-    const uint64_t resume_addr = static_cast<uint64_t>(target + 14);
-    std::memcpy(code + 16, &resume_addr, 8);
-    code[24] = 0xFF;
-    code[25] = 0xE0;
+    std::memcpy(code, expected15, 14);
+    code[14] = 0x50;
+    code[15] = 0x48;
+    code[16] = 0x83;
+    code[17] = 0xEC;
+    code[18] = 0x20;
+    code[19] = 0x48;
+    code[20] = 0xB8;
+    const uint64_t cb_addr = reinterpret_cast<uint64_t>(callback);
+    std::memcpy(code + 21, &cb_addr, 8);
+    code[29] = 0xFF;
+    code[30] = 0xD0;
+    code[31] = 0x48;
+    code[32] = 0x83;
+    code[33] = 0xC4;
+    code[34] = 0x20;
+    code[35] = 0x58;
+    code[36] = 0xC3;
 
-    DWORD old_tramp = 0;
-    if (!VirtualProtect(mem, 4096, PAGE_EXECUTE_READ, &old_tramp)) {
+    DWORD old_stub = 0;
+    if (!VirtualProtect(mem, 4096, PAGE_EXECUTE_READ, &old_stub)) {
         VirtualFree(mem, 0, MEM_RELEASE);
         return false;
     }
-    FlushInstructionCache(GetCurrentProcess(), mem, 26);
+    FlushInstructionCache(GetCurrentProcess(), mem, 37);
 
-    // Patch: mov rax, detour; jmp rax; nop; nop (14 bytes).
-    uint8_t patch[14]{};
+    // 15-byte patch: mov rax, stub; jmp rax; nop; nop; nop.
+    uint8_t patch[15]{};
     patch[0] = 0x48;
     patch[1] = 0xB8;
-    const uint64_t detour_addr = reinterpret_cast<uint64_t>(detour);
-    std::memcpy(patch + 2, &detour_addr, 8);
+    const uint64_t stub_addr = reinterpret_cast<uint64_t>(mem);
+    std::memcpy(patch + 2, &stub_addr, 8);
     patch[10] = 0xFF;
     patch[11] = 0xE0;
     patch[12] = 0x90;
     patch[13] = 0x90;
+    patch[14] = 0x90;
 
     DWORD old_prot = 0;
-    if (!VirtualProtect(reinterpret_cast<void*>(target), 14, PAGE_EXECUTE_READWRITE, &old_prot)) {
+    if (!VirtualProtect(reinterpret_cast<void*>(target), 15, PAGE_EXECUTE_READWRITE, &old_prot)) {
         VirtualFree(mem, 0, MEM_RELEASE);
         return false;
     }
 
-    std::memcpy(saved_, cur, 14);
-    const bool ok = seh_memcpy(reinterpret_cast<void*>(target), patch, 14);
+    std::memcpy(saved_, cur, 15);
+    const bool ok = seh_memcpy(reinterpret_cast<void*>(target), patch, 15);
     DWORD unused = 0;
-    VirtualProtect(reinterpret_cast<void*>(target), 14, old_prot, &unused);
-    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<const void*>(target), 14);
+    VirtualProtect(reinterpret_cast<void*>(target), 15, old_prot, &unused);
+    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<const void*>(target), 15);
 
     if (!ok) {
         VirtualFree(mem, 0, MEM_RELEASE);
@@ -402,19 +423,19 @@ bool InlineHook14::install(uintptr_t target, void* detour, const uint8_t expecte
     }
 
     target_ = target;
-    trampoline_ = mem;
+    stub_ = mem;
     installed_ = true;
     return true;
 }
 
-void InlineHook14::uninstall() noexcept {
+void EpilogueHook15::uninstall() noexcept {
     if (!installed_) return;
     DWORD old_prot = 0;
-    if (VirtualProtect(reinterpret_cast<void*>(target_), 14, PAGE_EXECUTE_READWRITE, &old_prot)) {
-        seh_memcpy(reinterpret_cast<void*>(target_), saved_, 14);
+    if (VirtualProtect(reinterpret_cast<void*>(target_), 15, PAGE_EXECUTE_READWRITE, &old_prot)) {
+        seh_memcpy(reinterpret_cast<void*>(target_), saved_, 15);
         DWORD unused = 0;
-        VirtualProtect(reinterpret_cast<void*>(target_), 14, old_prot, &unused);
-        FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<const void*>(target_), 14);
+        VirtualProtect(reinterpret_cast<void*>(target_), 15, old_prot, &unused);
+        FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<const void*>(target_), 15);
     }
     target_ = 0;
     installed_ = false;
