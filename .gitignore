@@ -1,0 +1,10 @@
+build/
+out/
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.log
+*.ini
+.vs/
