@@ -831,12 +831,30 @@ bool try_initialize() {
              static_cast<unsigned long long>(img.text_base), img.text_size,
              static_cast<unsigned long long>(img.pdata_base), img.pdata_size, img.timestamp);
 
-    // Hook script runner at RVA 0x3DE1F10 (completely separate from GodAmmoVI 0x3DE2550 & FlyTeleportVI 0x3DE7D6E).
+    // Primary: wildcard over the 9-byte gs:[0x58] instruction (VODKA rewrites TLS accesses at load time).
     int hits = 0;
-    const uintptr_t runner_va = mem::scan_pattern(
+    uintptr_t runner_va = mem::scan_pattern(
         img.text_base, img.text_size,
-        "41 57 41 56 41 54 56 57 55 53 48 83 EC 30 48 8B 41 08 48 89 CE 65 48 8B 0C 25 58 00 00 00",
+        "41 57 41 56 41 54 56 57 55 53 48 83 EC 30 48 8B 41 08 48 89 CE ?? ?? ?? ?? ?? ?? ?? ?? ?? 4C 89 CB 44 89 C5 49 89 D6 44 8B B8 48 03 00 00",
         true, &hits);
+    if (!runner_va) {
+        // Fallback: anchor on unpatched tail of scrThread_interp (+12 bytes past GodAmmoVI hook)
+        // and locate the 21-byte script runner prefix in the preceding 0x800 bytes.
+        int anchor_hits = 0;
+        const uintptr_t anchor = mem::scan_pattern(
+            img.text_base, img.text_size,
+            "48 81 EC D8 04 00 00 C5 F9 7F B4 24 C0 04 00 00 80 79 10 01",
+            true, &anchor_hits);
+        if (anchor && anchor > img.text_base + 0x800) {
+            runner_va = mem::scan_pattern(
+                anchor - 0x800, 0x800,
+                "41 57 41 56 41 54 56 57 55 53 48 83 EC 30 48 8B 41 08 48 89 CE",
+                true, &hits);
+            log_line("  [INFO] fallback anchor RVA 0x%07llX (hits=%d) -> runner RVA 0x%07llX (hits=%d)",
+                     static_cast<unsigned long long>(anchor - img.base), anchor_hits,
+                     runner_va ? static_cast<unsigned long long>(runner_va - img.base) : 0ull, hits);
+        }
+    }
     if (!runner_va) {
         set_status_message("Script runner signature mismatch.");
         log_line("  [FAIL] script runner sig (hits=%d)", hits);

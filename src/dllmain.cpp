@@ -37,11 +37,13 @@ DWORD WINAPI init_worker(LPVOID /*param*/) {
     if (ov) CloseHandle(ov);
 
     bool saw_image = false;
+    int retries = 0;
     while (g_running.load(std::memory_order_acquire) && !vicecall::hooks::is_initialized()) {
         if (!saw_image) {
             if (vicecall::hooks::try_initialize()) break;
             if (vicecall::telemetry().image_found.load(std::memory_order_relaxed)) {
                 saw_image = true;
+                retries = 1;
                 Sleep(1500);
             } else {
                 Sleep(500);
@@ -49,8 +51,11 @@ DWORD WINAPI init_worker(LPVOID /*param*/) {
         } else {
             Sleep(1500);
             if (vicecall::hooks::try_initialize()) break;
-            if (vicecall::telemetry().natives_total.load(std::memory_order_relaxed) > 0 &&
-                vicecall::telemetry().natives_found.load(std::memory_order_relaxed) < 16) {
+            retries++;
+            if (retries >= 3 ||
+                (vicecall::telemetry().natives_total.load(std::memory_order_relaxed) > 0 &&
+                 vicecall::telemetry().natives_found.load(std::memory_order_relaxed) < 16)) {
+                vicecall::hooks::log_line("Stopping hook retries after %d attempts.", retries);
                 break;
             }
         }
