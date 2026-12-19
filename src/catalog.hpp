@@ -6,7 +6,8 @@
 namespace vicecall {
 
 enum class VenueId : uint8_t {
-    DelightsCabaret = 0,
+    ViceBeach = 0,
+    DelightsCabaret,
     JackOfHearts,
     Nine1Nine,
     LoungeJagua,

@@ -13,7 +13,7 @@ constexpr float kPi = 3.14159265358979323846f;
 constexpr float kDegToRad = kPi / 180.0f;
 constexpr float kRadToDeg = 180.0f / kPi;
 
-constexpr uint64_t kDialDurationMs       = 1200ull;
+constexpr uint64_t kDialDurationMs       = 350ull; // snappy response (esp. for F12 quick call on the beach!)
 constexpr uint64_t kModelLoadTimeoutMs   = 6500ull;
 constexpr uint64_t kSpawnGuidTimeoutMs   = 5000ull;
 constexpr uint64_t kResolveRetryMs       = 250ull;
@@ -55,16 +55,19 @@ float distance_2d(Vec3 a, Vec3 b) noexcept {
     return std::sqrt(dx * dx + dy * dy);
 }
 
-Vec3 compute_spawn_pos(Vec3 player_pos, float cam_yaw_deg, float spawn_dist, int slot_index) noexcept {
-    const float d = std::clamp(std::isfinite(spawn_dist) ? spawn_dist : 14.0f, 6.0f, 35.0f);
-    // Spawn behind the camera with slight lateral fan-out per slot so arrival looks natural.
-    static constexpr float kAnglesDeg[3] = {180.0f, 152.0f, 208.0f};
+Vec3 compute_spawn_pos(Vec3 player_pos, float cam_yaw_deg, float spawn_dist, int slot_index, bool in_front) noexcept {
+    const float d = std::clamp(std::isfinite(spawn_dist) ? spawn_dist : 4.0f, 2.0f, 25.0f);
+    // In-front arc (works cleanly on beaches/nature/rooftops where behind camera may be blocked),
+    // or behind-camera arc if user explicitly toggles spawn_in_front=false.
+    static constexpr float kFrontAngles[3] = {0.0f, -34.0f, 34.0f};
+    static constexpr float kBackAngles[3]  = {180.0f, 152.0f, 208.0f};
     const int s = (slot_index >= 0 && slot_index < 3) ? slot_index : (slot_index % 3);
-    const Vec3 dir = forward_from_heading(cam_yaw_deg + kAnglesDeg[s]);
+    const float offset = in_front ? kFrontAngles[s] : kBackAngles[s];
+    const Vec3 dir = forward_from_heading(cam_yaw_deg + offset);
     return {
         player_pos.x + dir.x * d,
         player_pos.y + dir.y * d,
-        player_pos.z + 0.25f,
+        player_pos.z + 0.15f,
     };
 }
 
@@ -372,7 +375,8 @@ void CallManager::step(const PlayerContext& player, const CallSettings& settings
                 }
                 if (in.model_loaded) {
                     const Vec3 sp = compute_spawn_pos(player.pos, player.cam_yaw_deg,
-                                                      settings.spawn_distance, d.slot_index);
+                                                      settings.spawn_distance, d.slot_index,
+                                                      settings.spawn_in_front);
                     CallAction spawn{};
                     spawn.kind = CallActionKind::SpawnPed;
                     spawn.call_id = d.call_id;
@@ -524,8 +528,13 @@ void CallManager::step(const PlayerContext& player, const CallSettings& settings
                     break;
                 }
 
-                // Triggered when user switches dance style live.
-                if (d.last_task_ms == 0) {
+                // Triggered when user switches dance style live, or auto-mix timer fires.
+                const uint64_t mix_ms = static_cast<uint64_t>(std::clamp(settings.mix_interval_s, 6.0f, 60.0f) * 1000.0f);
+                const bool mix_due = settings.auto_mix_dance && d.last_task_ms != 0 && (now_ms - d.last_task_ms >= mix_ms);
+                if (d.last_task_ms == 0 || mix_due) {
+                    if (mix_due && dance_style_count() > 1) {
+                        d.dance_index = (d.dance_index + 1 + static_cast<size_t>(d.slot_index)) % dance_style_count();
+                    }
                     const DanceStyle& style = dance_style_at(d.dance_index);
                     CallAction clr{};
                     clr.kind = CallActionKind::ClearTasks;

@@ -17,11 +17,15 @@ constexpr int kMaxDancersLimit = 3;
 struct ModConfig {
     int   language          = 0;     // 0 = RU, 1 = EN
     int   toggle_vk         = 0x7A;  // VK_F11
+    int   quick_call_vk     = 0x7B;  // VK_F12 (instant spawn near player without opening phone)
     int   dismiss_all_vk    = 0;     // Optional quick dismiss hotkey (0 = unbound)
     int   max_dancers       = 3;     // 1..3 active dancers
-    float spawn_distance    = 14.0f; // 6..35 m behind/side of camera
+    float spawn_distance    = 4.0f;  // 2..25 m (default right near player!)
     float dance_stop_dist   = 2.2f;  // 1.2..5.0 m in front of player
-    float approach_speed    = 1.8f;  // 1.0 walk .. 2.2 jog
+    float approach_speed    = 1.8f;  // 0.8..2.5
+    bool  spawn_in_front    = true;  // true = right in front of camera (beach/nature friendly)
+    bool  auto_mix_dance    = true;  // auto-switch dance style every mix_interval_s
+    float mix_interval_s    = 16.0f; // 6..60 s
     bool  show_hud_pill     = true;
     bool  only_when_focused = true;
 };

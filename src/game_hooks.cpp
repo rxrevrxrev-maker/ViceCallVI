@@ -702,7 +702,15 @@ void run_script_tick() noexcept {
         }
     }
 
-    const CallSettings cs{cfg.max_dancers, cfg.spawn_distance, cfg.dance_stop_dist, cfg.approach_speed};
+    const CallSettings cs{
+        cfg.max_dancers,
+        cfg.spawn_distance,
+        cfg.dance_stop_dist,
+        cfg.approach_speed,
+        cfg.spawn_in_front,
+        cfg.auto_mix_dance,
+        cfg.mix_interval_s,
+    };
     const uint32_t prev_failed = [&]() {
         uint32_t cnt = 0;
         for (const auto& d : g_manager.dancers()) {

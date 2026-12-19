@@ -5,9 +5,10 @@ Standalone native `.dll` smartphone mod for **GTA VI Xbox Series `1.0.2.1` (PC v
 **[Русская инструкция (README.ru.md)](README.ru.md)**
 
 ## Features
-- **Smartphone Overlay (`F11` / `Esc` to close):** external transparent `D3D11 + Dear ImGui` window — zero hooks on `dxgi.dll` or `d3d12.dll` (keeps DLSS FG/MFG, FSR, XeSS, and HDR intact).
-- **6 Real GTA VI Clubs & Bars:** *Delights Cabaret*, *Jack of Hearts*, *NINE1NINE*, *Lounge Jagua Club*, *Voodoo Tiki*, and *Effluvia*, with 14 contacts (runtime validated via `IS_MODEL_VALID` + `IS_MODEL_A_PED`, with automatic fallback to verified models).
-- **18 Real GTA VI Dance Scenarios:** *VIP Waiting*, *Twerk*, *Flirty Pose*, *Techno* (4 tiers), *Hip-Hop* (4 tiers), *Latin* (3 variants), and *Rock* (4 tiers).
+- **Smartphone Overlay (`F11` / `Esc`) & Quick Call (`F12`):** external transparent `D3D11 + Dear ImGui` window — zero hooks on `dxgi.dll` or `d3d12.dll`. Press **`F12`** anywhere (beach, outdoors, street) to summon a dancer right in front of you without opening the phone.
+- **Spawns Right In Front of You:** defaults to `spawn_in_front=1`, `spawn_distance=4.0 m` so dancers appear clearly right where you are looking on beaches or in open nature.
+- **7 Groups & 21 Contacts (Beach, Swimwear, Activewear & Clubs):** vanilla GTA VI swimwear/beach/yoga/activewear models (*Vice Beach*) plus *Delights Cabaret*, *Jack of Hearts*, *NINE1NINE*, *Lounge Jagua Club*, *Voodoo Tiki*, and *Effluvia* (runtime validated via `IS_MODEL_VALID` + `IS_MODEL_A_PED` with fallbacks).
+- **25 Real GTA VI Dance Scenarios + Auto-Mix:** includes energetic party, festival, rave, cocktail, samba, street bounce, twerk, techno, hip-hop, Latin, rock, and flirty dances with optional automatic dance rotation every `16 s`.
 - **Up to 3 Active Dancers:** semicircle spacing in front of the player, live dance switching, "Come closer", "Dismiss one", and "Dismiss all" (`DELETE_ENTITY` + `SET_MODEL_AS_NO_LONGER_NEEDED`).
 - **Coexistence-Safe Hook:** installs a 14-byte inline detour on the unique script runner prologue at `RVA 0x3DE1F10` — no overlap with `GodAmmoVI` (`0x3DE2550`), `FlyTeleportVI` (`0x3DE7D6E`), or `BurnoutDriftVI` (`0x5190540`). HUD pill renders at top-right `y=104`.
 - **Static CRT (`/MT`):** no external Visual C++ Redistributable required.
@@ -26,6 +27,7 @@ Standalone native `.dll` smartphone mod for **GTA VI Xbox Series `1.0.2.1` (PC v
 | Action | Control |
 |---|---|
 | Open / close phone | `F11` |
+| Quick-call dancer right in front of you | `F12` |
 | Close phone | `Esc` |
 | Browse clubs & call dancers | **Clubs** tab (`Call` / `Call Random Dancer`) |
 | Switch dance style live | **Dance** tab |

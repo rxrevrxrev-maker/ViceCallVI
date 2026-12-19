@@ -114,16 +114,19 @@ struct PlayerContext {
 
 struct CallSettings {
     int   max_dancers     = 3;
-    float spawn_distance  = 14.0f;
+    float spawn_distance  = 4.0f;
     float dance_stop_dist = 2.2f;
     float approach_speed  = 1.8f;
+    bool  spawn_in_front  = true;
+    bool  auto_mix_dance  = true;
+    float mix_interval_s  = 16.0f;
 };
 
 // Pure geometry helpers (unit-tested).
 float normalize_heading(float deg) noexcept;
 float heading_facing(Vec3 from, Vec3 to) noexcept;
 float distance_2d(Vec3 a, Vec3 b) noexcept;
-Vec3  compute_spawn_pos(Vec3 player_pos, float cam_yaw_deg, float spawn_dist, int slot_index) noexcept;
+Vec3  compute_spawn_pos(Vec3 player_pos, float cam_yaw_deg, float spawn_dist, int slot_index, bool in_front = true) noexcept;
 Vec3  compute_dance_spot(Vec3 player_pos, float player_heading_deg, float stop_dist, int slot_index, int total_slots) noexcept;
 
 class CallManager {

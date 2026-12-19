@@ -76,14 +76,17 @@ bool parse_bool(const std::string& v, bool& out) noexcept {
 void clamp_config(ModConfig& cfg) noexcept {
     cfg.language = (cfg.language == 1) ? 1 : 0;
     if (cfg.toggle_vk <= 0 || cfg.toggle_vk > 255) cfg.toggle_vk = VK_F11;
+    if (cfg.quick_call_vk < 0 || cfg.quick_call_vk > 255) cfg.quick_call_vk = VK_F12;
     if (cfg.dismiss_all_vk < 0 || cfg.dismiss_all_vk > 255) cfg.dismiss_all_vk = 0;
     cfg.max_dancers = std::clamp(cfg.max_dancers, 1, kMaxDancersLimit);
-    if (!std::isfinite(cfg.spawn_distance)) cfg.spawn_distance = 14.0f;
-    cfg.spawn_distance = std::clamp(cfg.spawn_distance, 6.0f, 35.0f);
+    if (!std::isfinite(cfg.spawn_distance)) cfg.spawn_distance = 4.0f;
+    cfg.spawn_distance = std::clamp(cfg.spawn_distance, 2.0f, 25.0f);
     if (!std::isfinite(cfg.dance_stop_dist)) cfg.dance_stop_dist = 2.2f;
     cfg.dance_stop_dist = std::clamp(cfg.dance_stop_dist, 1.2f, 5.0f);
     if (!std::isfinite(cfg.approach_speed)) cfg.approach_speed = 1.8f;
     cfg.approach_speed = std::clamp(cfg.approach_speed, 0.8f, 2.5f);
+    if (!std::isfinite(cfg.mix_interval_s)) cfg.mix_interval_s = 16.0f;
+    cfg.mix_interval_s = std::clamp(cfg.mix_interval_s, 6.0f, 60.0f);
 }
 
 ModConfig get_active_config() {
@@ -113,11 +116,15 @@ bool load_config_file(const std::string& path, ModConfig& cfg) {
 
         if (key == "language") parse_int(val, cfg.language);
         else if (key == "toggle_vk") parse_int(val, cfg.toggle_vk);
+        else if (key == "quick_call_vk") parse_int(val, cfg.quick_call_vk);
         else if (key == "dismiss_all_vk") parse_int(val, cfg.dismiss_all_vk);
         else if (key == "max_dancers") parse_int(val, cfg.max_dancers);
         else if (key == "spawn_distance") parse_float(val, cfg.spawn_distance);
         else if (key == "dance_stop_dist") parse_float(val, cfg.dance_stop_dist);
         else if (key == "approach_speed") parse_float(val, cfg.approach_speed);
+        else if (key == "spawn_in_front") parse_bool(val, cfg.spawn_in_front);
+        else if (key == "auto_mix_dance") parse_bool(val, cfg.auto_mix_dance);
+        else if (key == "mix_interval_s") parse_float(val, cfg.mix_interval_s);
         else if (key == "show_hud_pill") parse_bool(val, cfg.show_hud_pill);
         else if (key == "only_when_focused") parse_bool(val, cfg.only_when_focused);
     }
@@ -134,11 +141,15 @@ bool save_config_file(const std::string& path, const ModConfig& cfg) {
     out << "[ViceCallVI]\n";
     out << "language=" << clean.language << "\n";
     out << "toggle_vk=" << clean.toggle_vk << "\n";
+    out << "quick_call_vk=" << clean.quick_call_vk << "\n";
     out << "dismiss_all_vk=" << clean.dismiss_all_vk << "\n";
     out << "max_dancers=" << clean.max_dancers << "\n";
     out << "spawn_distance=" << clean.spawn_distance << "\n";
     out << "dance_stop_dist=" << clean.dance_stop_dist << "\n";
     out << "approach_speed=" << clean.approach_speed << "\n";
+    out << "spawn_in_front=" << (clean.spawn_in_front ? 1 : 0) << "\n";
+    out << "auto_mix_dance=" << (clean.auto_mix_dance ? 1 : 0) << "\n";
+    out << "mix_interval_s=" << clean.mix_interval_s << "\n";
     out << "show_hud_pill=" << (clean.show_hud_pill ? 1 : 0) << "\n";
     out << "only_when_focused=" << (clean.only_when_focused ? 1 : 0) << "\n";
     return out.good();

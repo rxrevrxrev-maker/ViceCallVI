@@ -267,16 +267,16 @@ void draw_avatar_badge(const ContactEntry& c, float size) {
 }
 
 void draw_clubs_tab(bool ru, const ModConfig& cfg, uint32_t active_cnt) {
-    // Quick top bar: Random + info pill
+    // Quick top bar: Random + Beach hint
     ImGui::PushStyleColor(ImGuiCol_Button, rgba(0xFF3E9DC8u));
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, rgba(0xFF60B2FFu));
-    if (ImGui::Button(ru ? "Случайная танцовщица" : "Call Random Dancer", ImVec2(-1.0f, 34.0f))) {
+    if (ImGui::Button(ru ? "Позвать рядом (F12)" : "Quick Call Here (F12)", ImVec2(-1.0f, 34.0f))) {
         enqueue_command({CommandKind::CallRandom, 0, 0, 0});
     }
     ImGui::PopStyleColor(2);
 
     ImGui::Spacing();
-    ImGui::TextColored(rgba(0x9E90B8FFu), ru ? "Активно: %u / %d  •  Пеший подход" : "Active: %u / %d  •  Walk-up",
+    ImGui::TextColored(rgba(0x9E90B8FFu), ru ? "Активно: %u / %d  •  Прямо перед тобой" : "Active: %u / %d  •  Spawns near you",
                        active_cnt, cfg.max_dancers);
 
     // Venue filter chips (wrapped horizontal scroll).
@@ -452,15 +452,20 @@ void draw_settings_tab(bool ru, ModConfig& cfg) {
 
     ImGui::Separator();
     dirty |= ImGui::SliderInt(ru ? "Макс. танцовщиц" : "Max dancers", &cfg.max_dancers, 1, kMaxDancersLimit);
-    dirty |= ImGui::SliderFloat(ru ? "Дистанция появления (м)" : "Spawn distance (m)", &cfg.spawn_distance, 6.0f, 35.0f, "%.0f");
+    dirty |= ImGui::Checkbox(ru ? "Появляться передо мной (пляж/природа)" : "Spawn in front of me (beach/outdoors)", &cfg.spawn_in_front);
+    dirty |= ImGui::SliderFloat(ru ? "Дистанция появления (м)" : "Spawn distance (m)", &cfg.spawn_distance, 2.0f, 25.0f, "%.1f");
     dirty |= ImGui::SliderFloat(ru ? "Дистанция танца (м)" : "Dance distance (m)", &cfg.dance_stop_dist, 1.2f, 5.0f, "%.1f");
     dirty |= ImGui::SliderFloat(ru ? "Скорость подхода" : "Approach speed", &cfg.approach_speed, 0.8f, 2.5f, "%.1f");
+    dirty |= ImGui::Checkbox(ru ? "Авто-смена танцев (микс)" : "Auto-mix dances", &cfg.auto_mix_dance);
+    if (cfg.auto_mix_dance) {
+        dirty |= ImGui::SliderFloat(ru ? "Интервал смены (сек)" : "Mix interval (s)", &cfg.mix_interval_s, 6.0f, 60.0f, "%.0f");
+    }
     dirty |= ImGui::Checkbox(ru ? "Показывать индикатор (справа)" : "Show HUD pill", &cfg.show_hud_pill);
     dirty |= ImGui::Checkbox(ru ? "Только при фокусе игры" : "Only when focused", &cfg.only_when_focused);
 
     ImGui::Separator();
-    ImGui::TextColored(rgba(0x9E90B8FFu), ru ? "Открыть/закрыть телефон: %s (Esc закрыть)" : "Toggle phone: %s (Esc closes)",
-                       vk_to_label(cfg.toggle_vk));
+    ImGui::TextColored(rgba(0x9E90B8FFu), ru ? "Телефон: %s  |  Быстрый вызов: %s" : "Phone: %s  |  Quick call: %s",
+                       vk_to_label(cfg.toggle_vk), vk_to_label(cfg.quick_call_vk));
     if (dirty) {
         clamp_config(cfg);
         set_active_config(cfg);
@@ -558,11 +563,11 @@ void draw_hud_pill(bool ru, const ModConfig& cfg, float screen_w) {
     if (!ready && !is_phone_open()) return;
 
     // Position cleanly at y=104 (below GodAmmoVI y=20 and FlyTeleportVI y=62).
-    char txt[64]{};
+    char txt[80]{};
     if (cnt > 0) {
-        std::snprintf(txt, sizeof(txt), "%s ViceCall  %u/%d", vk_to_label(cfg.toggle_vk), cnt, cfg.max_dancers);
+        std::snprintf(txt, sizeof(txt), "%s/%s ViceCall  %u/%d", vk_to_label(cfg.toggle_vk), vk_to_label(cfg.quick_call_vk), cnt, cfg.max_dancers);
     } else {
-        std::snprintf(txt, sizeof(txt), ru ? "%s Телефон" : "%s Phone", vk_to_label(cfg.toggle_vk));
+        std::snprintf(txt, sizeof(txt), ru ? "%s Тел. | %s Вызов" : "%s Phone | %s Call", vk_to_label(cfg.toggle_vk), vk_to_label(cfg.quick_call_vk));
     }
 
     ImDrawList* dl = ImGui::GetForegroundDrawList();
@@ -664,6 +669,7 @@ void run_loop() {
     UpdateWindow(hwnd);
 
     bool prev_toggle_down = false;
+    bool prev_quick_down = false;
     bool prev_esc_down = false;
     bool prev_dismiss_down = false;
     HWND game_hwnd = nullptr;
@@ -699,6 +705,14 @@ void run_loop() {
             }
             prev_toggle_down = t_down;
 
+            if (cfg.quick_call_vk > 0) {
+                const bool q_down = (GetAsyncKeyState(cfg.quick_call_vk) & 0x8000) != 0;
+                if (q_down && !prev_quick_down) {
+                    enqueue_command({CommandKind::CallRandom, 0, 0, 0});
+                }
+                prev_quick_down = q_down;
+            }
+
             const bool esc_down = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
             if (is_phone_open() && esc_down && !prev_esc_down) {
                 set_phone_open(false);
@@ -714,6 +728,7 @@ void run_loop() {
             }
         } else {
             prev_toggle_down = false;
+            prev_quick_down = false;
             prev_esc_down = false;
             prev_dismiss_down = false;
         }

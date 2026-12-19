@@ -57,9 +57,13 @@ void test_geometry_helpers() {
     CHECK(approx(heading_facing({0, 0, 0}, {0, -10, 0}), 180.0f));
     CHECK(approx(heading_facing({0, 0, 0}, {10, 0, 0}), 270.0f));
 
-    const Vec3 sp = compute_spawn_pos({100.0f, 200.0f, 10.0f}, 0.0f, 14.0f, 0);
-    CHECK(approx(distance_2d(sp, {100.0f, 200.0f, 10.0f}), 14.0f));
-    CHECK(sp.y < 200.0f); // Behind camera looking North (+Y)
+    const Vec3 sp = compute_spawn_pos({100.0f, 200.0f, 10.0f}, 0.0f, 4.0f, 0, true);
+    CHECK(approx(distance_2d(sp, {100.0f, 200.0f, 10.0f}), 4.0f));
+    CHECK(sp.y > 200.0f); // In front of camera looking North (+Y)
+
+    const Vec3 sb = compute_spawn_pos({100.0f, 200.0f, 10.0f}, 0.0f, 14.0f, 0, false);
+    CHECK(approx(distance_2d(sb, {100.0f, 200.0f, 10.0f}), 14.0f));
+    CHECK(sb.y < 200.0f); // Behind camera when in_front=false
 
     const Vec3 s0 = compute_dance_spot({0, 0, 0}, 0.0f, 2.5f, 0, 2);
     const Vec3 s1 = compute_dance_spot({0, 0, 0}, 0.0f, 2.5f, 1, 2);
@@ -72,19 +76,19 @@ void test_full_call_lifecycle() {
     CallManager mgr;
     std::vector<CallAction> actions;
     PlayerContext p{true, {0.0f, 0.0f, 5.0f}, 0.0f, 0.0f};
-    CallSettings s{3, 14.0f, 2.2f, 1.8f};
+    CallSettings s{3, 4.0f, 2.2f, 1.8f, true, true, 16.0f};
 
     const uint32_t id = mgr.enqueue_call(1, 0, 1000, 3, actions);
     CHECK(id == 1);
     CHECK(mgr.dancers().size() == 1);
     CHECK(mgr.dancers()[0].stage == CallStage::Dialing);
 
-    // Still dialing at +500 ms.
-    mgr.step(p, s, 1500, {{}}, actions);
+    // Still dialing at +200 ms.
+    mgr.step(p, s, 1200, {{}}, actions);
     CHECK(mgr.dancers()[0].stage == CallStage::Dialing);
 
-    // Moves to LoadingModel at +1300 ms.
-    mgr.step(p, s, 2300, {{}}, actions);
+    // Moves to LoadingModel at +500 ms.
+    mgr.step(p, s, 1500, {{}}, actions);
     CHECK(mgr.dancers()[0].stage == CallStage::LoadingModel);
 
     // Requests model.
@@ -144,6 +148,14 @@ void test_full_call_lifecycle() {
     CHECK(actions[1].kind == CallActionKind::StartDanceScenario);
     CHECK(actions[1].scenario_hash == dance_style_at(1).hash);
 
+    // Auto-mix fires after 16 seconds and switches to a new dance style automatically!
+    actions.clear();
+    mgr.step(p, s, 22000, {ped_in}, actions);
+    CHECK(actions.size() == 2);
+    CHECK(actions[0].kind == CallActionKind::ClearTasks);
+    CHECK(actions[1].kind == CallActionKind::StartDanceScenario);
+    CHECK(actions[1].scenario_hash != dance_style_at(1).hash);
+
     // Dismiss -> deletes entity and removes card.
     mgr.dismiss(id, 6000);
     actions.clear();
@@ -156,7 +168,7 @@ void test_fallback_and_max_cap() {
     CallManager mgr;
     std::vector<CallAction> actions;
     PlayerContext p{true, {0.0f, 0.0f, 0.0f}, 0.0f, 0.0f};
-    CallSettings s{2, 12.0f, 2.2f, 1.8f};
+    CallSettings s{2, 4.0f, 2.2f, 1.8f, true, true, 16.0f};
 
     // Call 1 with invalid primary model -> automatically swaps to verified fallback.
     const uint32_t id1 = mgr.enqueue_call(0, 0, 0, 2, actions); // Mandy (unverified primary)
@@ -190,7 +202,7 @@ void test_config_roundtrip() {
     cfg.show_hud_pill = false;
     clamp_config(cfg);
     CHECK(cfg.max_dancers == 3);
-    CHECK(approx(cfg.spawn_distance, 35.0f));
+    CHECK(approx(cfg.spawn_distance, 25.0f));
     CHECK(approx(cfg.dance_stop_dist, 1.2f));
     CHECK(approx(cfg.approach_speed, 2.5f));
 
